@@ -1,0 +1,87 @@
+package transactionimport.domain;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+
+public record TransactionRecord(
+		String transactionId,
+		String cardId,
+		String merchantId,
+		String merchantName,
+		BigDecimal amount,
+		String currency,
+		LocalDate transactionDate,
+		String status
+) implements Comparable<TransactionRecord> {
+
+	private static final int COLUMN_COUNT = 8;
+	// 再利用可能なオブジェクトはstatic finalで保持し、不要な生成を避ける
+	private static final DateTimeFormatter CSV_DATE_FORMATTER = DateTimeFormatter.ISO_LOCAL_DATE;
+
+	public TransactionRecord {
+		Objects.requireNonNull(transactionId, "transactionId");
+		Objects.requireNonNull(cardId, "cardId");
+		Objects.requireNonNull(merchantId, "merchantId");
+		Objects.requireNonNull(merchantName, "merchantName");
+		Objects.requireNonNull(amount, "amount");
+		Objects.requireNonNull(currency, "currency");
+		Objects.requireNonNull(transactionDate, "transactionDate");
+		Objects.requireNonNull(status, "status");
+	}
+
+	// コンストラクタではなくstatic factory methodを使い、生成意図を名前で表現する
+	public static TransactionRecord fromCsvColumns(List<String> columns) {
+		if (columns.size() != COLUMN_COUNT) {
+			throw new IllegalArgumentException("Expected " + COLUMN_COUNT + " columns but got " + columns.size());
+		}
+
+		return new TransactionRecord(
+				columns.get(0),
+				columns.get(1),
+				columns.get(2),
+				columns.get(3),
+				new BigDecimal(columns.get(4)),
+				columns.get(5),
+				LocalDate.parse(columns.get(6), CSV_DATE_FORMATTER),
+				columns.get(7));
+	}
+
+	public boolean hasRequiredText() {
+		return hasText(transactionId)
+				&& hasText(cardId)
+				&& hasText(merchantId)
+				&& hasText(merchantName)
+				&& hasText(currency)
+				&& hasText(status);
+	}
+
+	private boolean hasText(String value) {
+		return value != null && !value.isBlank();
+	}
+
+	// recordの標準toStringで状態は読めるため、このCSV行表現では自前実装しない
+	// 将来、機微情報を含む場合はマスクしたtoStringを明示的に実装する
+
+	// 取引明細の自然順序をtransactionDate, transactionIdの順として定義する
+	// record標準equalsと矛盾しにくいよう、同じ日付・IDの場合は残りのフィールドもタイブレークに使う
+	@Override
+	public int compareTo(TransactionRecord other) {
+		int result = Comparator.comparing(TransactionRecord::transactionDate)
+				.thenComparing(TransactionRecord::transactionId)
+				.thenComparing(TransactionRecord::cardId)
+				.thenComparing(TransactionRecord::merchantId)
+				.thenComparing(TransactionRecord::merchantName)
+				.thenComparing(TransactionRecord::amount)
+				.thenComparing(TransactionRecord::currency)
+				.thenComparing(TransactionRecord::status)
+				.compare(this, other);
+		if (result != 0) {
+			return result;
+		}
+		return amount.toPlainString().compareTo(other.amount.toPlainString());
+	}
+}

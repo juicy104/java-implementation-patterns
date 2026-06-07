@@ -1,13 +1,12 @@
-package com.example.demo;
+package transactionimport;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
-class DemoApplicationTests {
+class TransactionImportBatchApplicationTests {
 
 	@Test
 	void contextLoads() {
 	}
-
 }

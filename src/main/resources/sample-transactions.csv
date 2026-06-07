@@ -1,0 +1,6 @@
+transaction_id,card_id,merchant_id,merchant_name,amount,currency,transaction_date,status
+tx-001,card-001,m-001,Amazon,3200,JPY,2026-06-01,APPROVED
+tx-002,card-002,m-002,Starbucks,680,JPY,2026-06-01,APPROVED
+tx-003,card-003,m-003,Unknown Shop,-1200,JPY,2026-06-01,APPROVED
+tx-004,card-004,m-004,Apple,198000,JPY,2026-06-02,APPROVED
+tx-005,card-005,m-005,,4500,JPY,2026-06-02,DECLINED
