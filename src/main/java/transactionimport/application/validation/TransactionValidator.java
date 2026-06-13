@@ -1,28 +1,13 @@
 package transactionimport.application.validation;
 
-import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.List;
-import org.springframework.stereotype.Component;
 import transactionimport.domain.TransactionRecord;
 
-@Component
-public class TransactionValidator {
+// Implementation Technique 20:
+// 抽象クラスではなくinterfaceで検証契約を定義し、実装を差し替え可能にする
+// Implementation Technique 21:
+// interfaceは小さく保ち、default methodで責務を増やしすぎない
+public interface TransactionValidator {
 
-	// このValidatorはキャッシュやListenerを保持しないため、参照解放が必要な実装は採用しない
-	public List<String> validate(TransactionRecord record) {
-		List<String> messages = new ArrayList<>();
-
-		if (!record.hasRequiredText()) {
-			messages.add("required text field is blank");
-		}
-		if (record.amount().compareTo(BigDecimal.ZERO) <= 0) {
-			messages.add("amount must be positive");
-		}
-		if (!"JPY".equals(record.currency())) {
-			messages.add("currency must be JPY");
-		}
-
-		return List.copyOf(messages);
-	}
+	List<String> validate(TransactionRecord record);
 }

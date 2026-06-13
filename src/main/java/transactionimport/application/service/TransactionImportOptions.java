@@ -2,6 +2,8 @@ package transactionimport.application.service;
 
 import java.util.Objects;
 
+// Implementation Technique 17:
+// 実行オプションはrecordで不変にし、setterではなくBuilderで生成する
 public record TransactionImportOptions(
 		String fileName,
 		boolean dryRun,
@@ -35,6 +37,8 @@ public record TransactionImportOptions(
 				.notifyOnFailure(notifyOnFailure);
 	}
 
+	// Implementation Technique 24:
+	// Builderは外側インスタンスへの参照が不要なのでstaticメンバークラスにする
 	public static class Builder {
 
 		private final String fileName;

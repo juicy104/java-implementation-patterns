@@ -3,6 +3,10 @@ package transactionimport.application.report;
 import java.util.List;
 import transactionimport.domain.ImportResult;
 
+// Implementation Technique 16:
+// publicな集計DTOではフィールドを直接公開せず、recordのアクセサで値を公開する
+// Implementation Technique 17:
+// failureResultsは生成時に防御的コピーし、集計結果を不変に近づける
 public record ImportReport(
 		int totalCount,
 		int successCount,

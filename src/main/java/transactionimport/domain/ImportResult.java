@@ -3,6 +3,8 @@ package transactionimport.domain;
 import java.util.Comparator;
 import java.util.List;
 
+// Implementation Technique 17:
+// 処理結果はrecordで不変にし、メッセージListは生成時に防御的コピーする
 public record ImportResult(
 		int lineNumber,
 		TransactionRecord record,
@@ -26,6 +28,9 @@ public record ImportResult(
 	public boolean isFailure() {
 		return !messages.isEmpty();
 	}
+
+	// Implementation Technique 23:
+	// 成功・失敗で振る舞いが増え続けるなら、タグ判定ではなくクラス分離を検討する
 
 	public String transactionId() {
 		return record == null ? "(unparsed)" : record.transactionId();

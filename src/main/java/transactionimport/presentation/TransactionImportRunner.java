@@ -1,5 +1,6 @@
 package transactionimport.presentation;
 
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
@@ -11,7 +12,11 @@ import transactionimport.application.service.TransactionImportService;
 
 @Component
 @Profile("transaction-import")
-public class TransactionImportRunner implements CommandLineRunner {
+// Lombokの@RequiredArgsConstructorは、private finalフィールドを引数に取るコンストラクタを生成する
+@RequiredArgsConstructor
+// Implementation Technique 19:
+// 継承で拡張する起動口ではないためfinalにする
+public final class TransactionImportRunner implements CommandLineRunner {
 
 	private static final Logger log = LoggerFactory.getLogger(TransactionImportRunner.class);
 
@@ -19,9 +24,10 @@ public class TransactionImportRunner implements CommandLineRunner {
 
 	// Spring管理Beanが適切なため、独自Singletonは採用しない
 	// Serviceを直接newせず、Spring DIで依存を注入する
-	public TransactionImportRunner(TransactionImportService importService) {
-		this.importService = importService;
-	}
+	// Lombokの@RequiredArgsConstructorが、下記と同等のコンストラクタを生成する
+	// public TransactionImportRunner(TransactionImportService importService) {
+	// 	this.importService = importService;
+	// }
 
 	@Override
 	public void run(String... args) {

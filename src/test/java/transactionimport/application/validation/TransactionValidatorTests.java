@@ -8,7 +8,7 @@ import transactionimport.domain.TransactionRecord;
 
 class TransactionValidatorTests {
 
-	private final TransactionValidator validator = new TransactionValidator();
+	private final TransactionValidator validator = new DefaultTransactionValidator();
 
 	@Test
 	void acceptsValidTransaction() {

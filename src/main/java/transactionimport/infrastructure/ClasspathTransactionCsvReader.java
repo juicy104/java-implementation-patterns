@@ -6,6 +6,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Component;
@@ -13,14 +14,19 @@ import transactionimport.application.port.CsvRow;
 import transactionimport.application.port.TransactionCsvReader;
 
 @Component
-public class ClasspathTransactionCsvReader implements TransactionCsvReader {
+// Lombokの@RequiredArgsConstructorは、private finalフィールドを引数に取るコンストラクタを生成する
+@RequiredArgsConstructor
+// Implementation Technique 19:
+// 継承で拡張せず、TransactionCsvReader interfaceの別実装として差し替える
+public final class ClasspathTransactionCsvReader implements TransactionCsvReader {
 
 	private final ResourceLoader resourceLoader;
 
 	// ResourceLoaderを直接生成せず、Spring DIでインフラ依存を注入する
-	public ClasspathTransactionCsvReader(ResourceLoader resourceLoader) {
-		this.resourceLoader = resourceLoader;
-	}
+	// Lombokの@RequiredArgsConstructorが、下記と同等のコンストラクタを生成する
+	// public ClasspathTransactionCsvReader(ResourceLoader resourceLoader) {
+	// 	this.resourceLoader = resourceLoader;
+	// }
 
 	@Override
 	public List<CsvRow> readRows(String fileName) {

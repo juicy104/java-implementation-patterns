@@ -7,6 +7,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
+// Implementation Technique 16:
+// publicな値オブジェクトではフィールドを直接公開せず、recordのアクセサで必要な値だけ公開する
+// Implementation Technique 17:
+// recordを使い、生成後に状態が変わらない値オブジェクトとして扱う
 public record TransactionRecord(
 		String transactionId,
 		String cardId,
@@ -19,6 +23,8 @@ public record TransactionRecord(
 ) implements Comparable<TransactionRecord> {
 
 	private static final int COLUMN_COUNT = 8;
+	// Implementation Technique 22:
+	// interfaceを定数置き場にせず、利用するクラス内のprivate static final定数として閉じ込める
 	// 再利用可能なオブジェクトはstatic finalで保持し、不要な生成を避ける
 	private static final DateTimeFormatter CSV_DATE_FORMATTER = DateTimeFormatter.ISO_LOCAL_DATE;
 

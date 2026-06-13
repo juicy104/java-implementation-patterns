@@ -1,6 +1,6 @@
 # Transaction Import Batch
 
-Spring Bootで「取引明細CSVインポートバッチ」を作りながら、Javaアプリケーションの設計判断を実装例として学ぶためのサンプルプロジェクトです。
+Spring Bootで「取引明細CSVインポートバッチ」を作りながら、Javaアプリケーションの実装テクニックを学ぶためのサンプルプロジェクトです。
 
 完成形を先に作り込むのではなく、章やテーマごとに少しずつ実装を足してコミットしていける骨組みを優先しています。
 
@@ -12,7 +12,8 @@ Spring Bootで「取引明細CSVインポートバッチ」を作りながら、
 - CSV行を`TransactionRecord`へ変換します。
 - `TransactionValidator`で簡易バリデーションします。
 - 正常行と異常行を`ImportReport`に集計し、最後にログ出力します。
-- DB接続、外部CSVライブラリ、コード生成ライブラリはまだ使いません。
+- DB接続、外部CSVライブラリはまだ使いません。
+- DI用コンストラクタ生成にはLombokを使います。
 
 ## 実行
 
@@ -39,9 +40,9 @@ profileを指定せずに起動した場合、`TransactionImportRunner`はBean�
 - `infrastructure`: classpath上のCSVファイルを開くなど、外部入出力の詳細を置きます。
 - `util`: 汎用的なstatic utilityを置きます。
 
-## 設計メモ
+## 実装テクニックメモ
 
-設計判断の概要と反映箇所は [docs/design-notes.md](docs/design-notes.md) にまとめています。
+実装テクニックの概要と反映箇所は [docs/implementation-techniques.md](docs/implementation-techniques.md) にまとめています。
 
 このプロジェクトでは、参考資料から得た考え方をそのまま章立てで写すのではなく、バッチ処理の題材に合わせて再編しています。
 
