@@ -22,6 +22,13 @@
 | Natural Ordering | ログやレポートで自然な並び順が必要な値だけ`Comparable`を実装する | `TransactionRecord.compareTo`, `ImportResult.reportOrder` |
 | No Retained References | キャッシュ、Listener、コールバックを持たない処理では、不要な参照解放処理を作らない | `TransactionValidator` |
 | Persistence方式の選択 | 大量データ処理やバッチでは、JPAよりも明示的なSQLやJDBC系の方が処理内容を把握しやすい場合がある | 今回はJPA Entityを作らず、CSV行はrecordの値オブジェクトとして扱う。DB連携を追加する場合も、まずは`JdbcTemplate`、`NamedParameterJdbcTemplate`、MyBatis、明示的なRepository実装を検討する |
+| Generics over raw types | `List`や`Map`の要素型をコンパイル時に保証したいとき | `List<CsvRow>`, `List<ImportResult>`のように型引数を明示する |
+| List over arrays | ジェネリックな値の集まりを扱うとき | CSV行、検証メッセージ、インポート結果は配列ではなく`List`で扱う |
+| Standard API first | 汎用的なジェネリック処理を自作したくなったとき | `List.copyOf`, `List.of`, `Map.of`など標準APIで足りるなら自作しない |
+| Generic result type | 複数ユースケースで同じ結果型を自然に共有できるとき | 今回の`ImportResult`は取引明細専用なので具体型を優先し、必要になったら`ImportResult<T>`を検討する |
+| Bounded wildcard | 入力コレクションの柔軟性を上げたいとき | 今回は`List<ImportResult>`で十分とし、API利用者が増えたら`Collection<? extends ...>`を検討する |
+| Avoid generic varargs | ヒープ汚染やunchecked warningを避けたいとき | 複数の値はvarargsではなく`Collection`で受け取る |
+| Typed metadata container | `Map<String, Object>`を避けて型安全にメタデータを扱いたいとき | 将来`ImportContext`や`TypedKey<T>`として検討する |
 
 ## クラスとインタフェース周りの実装テクニック
 
@@ -119,6 +126,62 @@ recordは、不変データを運ぶ値オブジェクトやDTOに向いてい�
 
 `TransactionRecord`では、取引日、取引IDを主軸にしています。同じ取引日・取引IDの行でも順序が安定するよう、残りのフィールドもタイブレークに使っています。
 
+### Generics over raw types
+
+raw typeは使わず、`List`や`Map`には必ず型引数を付けます。
+
+CSV行、検証結果、インポート結果のような集まりは、`List<CsvRow>`や`List<ImportResult>`として表現します。これにより、実行時の`ClassCastException`ではなく、コンパイル時に型の不一致を検出できます。
+
+`new ArrayList<>()`の`<>`はdiamond演算子です。左辺が`List<ImportResult>`なら、右辺の`ArrayList`も`ImportResult`を要素に持つものとして推論されます。そのため、通常は`new ArrayList<ImportResult>()`まで書く必要はありません。
+
+unchecked warningも放置しません。`@SuppressWarnings("unchecked")`は安易に使わず、必要になった場合も最小スコープに限定し、なぜ安全と言えるかをコメントで残します。
+
+### List over arrays
+
+ジェネリックな値の集まりは配列ではなく`List`で扱います。
+
+CSV行、検証メッセージ、インポート結果は配列ではなく`List`を使います。`List`は`List.copyOf`と組み合わせることで、不変に近い値オブジェクトにも使いやすくなります。
+
+配列は実行時に要素型を持ち、ジェネリックは主にコンパイル時に型を検査します。この2つを混ぜると警告や`ClassCastException`の原因になりやすいため、このプロジェクトでは基本的に`List`を優先します。
+
+### Generic result type
+
+成功時に値を持ち、失敗時にエラーを持つような結果型は、必要に応じてジェネリック化します。
+
+`ImportResult<T>`のようにすれば、成功時に何の値が入っているかをコンパイル時に表現できます。
+
+ただし、このプロジェクトの`ImportResult`は取引明細CSVインポート専用です。現時点で成功時の値は`TransactionRecord`だけなので、`ImportResult<T>`にはしません。型パラメータは、複数のユースケースで同じ結果型を自然に共有できるようになったときだけ検討します。
+
+### Standard API first
+
+現代Javaでは、ジェネリックメソッドを自作しなくても、標準APIで足りる場面が多いです。
+
+例えば、コピーや不変化が目的なら`List.copyOf`を使います。空や固定値のリストなら`List.of`を使います。Mapも単純な固定値なら`Map.of`を使えます。
+
+このプロジェクトでは、汎用的な`copyOf` helperや`first` helperを無理に作りません。自作する場合は、`Object`やraw typeに逃げるのではなく、`<T>`を使って呼び出し側のキャストを不要にします。
+
+この領域の学びは「高度なジェネリックを増やす」ことではありません。型が分かっているなら型引数を明示し、標準APIで足りるなら自作しない、という判断を優先します。
+
+### Bounded wildcard
+
+入力として受け取るコレクションは、必要に応じて`Collection<? extends T>`を使います。
+
+これにより、呼び出し側が`List<T>`以外の`Collection`実装や、`T`のサブタイプのコレクションを渡しやすくなります。
+
+ただし、戻り値やフィールドにワイルドカードを広げすぎると読みにくくなります。今回の`ImportReport.from`はアプリケーション内部から`List<ImportResult>`で呼ぶだけなので、まずは具体的な引数型を優先します。ワイルドカードは主に、呼び出し側の種類が増えてから入力引数で使います。
+
+### Avoid generic varargs
+
+ジェネリック型の可変長引数は、ヒープ汚染やunchecked warningの原因になりやすいです。
+
+このプロジェクトでは、ジェネリックな値の複数受け取りはvarargsではなく`Collection`で表現します。どうしてもvarargsが必要な場合だけ`@SafeVarargs`を検討し、メソッド内で配列を書き換えないことを保証します。
+
+### Typed metadata container
+
+実行ID、ファイル名、開始時刻、dryRunなどのメタデータを雑に`Map<String, Object>`で扱うと、取り出し時にキャストが必要になり型安全性が落ちます。
+
+必要になったら、`TypedKey<T>`を使った型安全なメタデータコンテナを検討します。ただし初期実装では過剰設計になりやすいため、今すぐ導入しません。
+
 ### Persistence方式の選択：JPAを使わない判断
 
 このプロジェクトでは、現時点ではJPAを使いません。
@@ -197,3 +260,4 @@ JPAを全面的に否定するわけではありません。CRUD中心の管理�
 | 防御的コピー | 可変コレクションや可変オブジェクトを外へ渡すとき | `List.copyOf`, 可変Date系を避ける |
 | 独自の同一性 | 全フィールド一致ではなく業務キーで比較したくなったとき | `transactionId`を同一性にするか、別のID型を作る |
 | マスク付き文字列表現 | カード番号や個人情報を扱うようになったとき | `toString`から除外、ログ用DTO、マスク関数 |
+| 型安全なメタデータコンテナ | 実行ID、開始時刻、実行ユーザーなど異なる型のメタデータが増えたとき | `Map<String, Object>`ではなく`ImportContext`や`TypedKey<T>`を検討する |

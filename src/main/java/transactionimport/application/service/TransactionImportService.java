@@ -36,6 +36,11 @@ public final class TransactionImportService {
 	// }
 
 	public ImportReport importFile(TransactionImportOptions options) {
+		// Implementation Technique 26:
+		// raw typeは使わず、List<ImportResult>として要素型を明示する
+		// Implementation Technique 28:
+		// ジェネリックな値の集まりは配列ではなくListで扱う
+		// 右辺のnew ArrayList<>()はdiamond演算子で、左辺の型からImportResultを推論できる
 		List<ImportResult> results = new ArrayList<>();
 
 		for (CsvRow row : csvReader.readRows(options.fileName())) {
