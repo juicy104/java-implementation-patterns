@@ -4,10 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import transactionimport.application.port.CsvRow;
-import transactionimport.application.port.TransactionCsvReader;
+import transactionimport.application.input.TransactionCsvLine;
+import transactionimport.application.input.TransactionCsvReader;
 import transactionimport.application.report.ImportReport;
-import transactionimport.application.validation.TransactionValidator;
 import transactionimport.domain.ImportResult;
 import transactionimport.domain.TransactionRecord;
 import transactionimport.util.CsvUtils;
@@ -22,17 +21,13 @@ public final class TransactionImportService {
 	// Implementation Technique 15:
 	// フィールドはprivate finalにし、クラス外から直接触れる状態を増やさない
 	private final TransactionCsvReader csvReader;
-	private final TransactionValidator validator;
 
 	// Implementation Technique 18:
-	// 継承ではなくコンポジションにより、CSV読込と検証処理へ委譲する
+	// 継承ではなくコンポジションにより、CSV読込をTransactionCsvReaderへ委譲する
 	// 依存性注入により実装差し替え・テスト容易性を向上させる
 	// Lombokの@RequiredArgsConstructorが、下記と同等のコンストラクタを生成する
-	// public TransactionImportService(
-	// 		TransactionCsvReader csvReader,
-	// 		TransactionValidator validator) {
+	// public TransactionImportService(TransactionCsvReader csvReader) {
 	// 	this.csvReader = csvReader;
-	// 	this.validator = validator;
 	// }
 
 	public ImportReport importFile(TransactionImportOptions options) {
@@ -43,24 +38,20 @@ public final class TransactionImportService {
 		// 右辺のnew ArrayList<>()はdiamond演算子で、左辺の型からImportResultを推論できる
 		List<ImportResult> results = new ArrayList<>();
 
-		for (CsvRow row : csvReader.readRows(options.fileName())) {
-			results.add(importLine(row));
+		for (TransactionCsvLine line : csvReader.readRows(options.fileName())) {
+			results.add(importLine(line));
 		}
 		return ImportReport.from(results);
 	}
 
 	// Implementation Technique 15:
 	// ユースケース内部だけで使う補助処理はprivateにし、public APIを増やさない
-	private ImportResult importLine(CsvRow row) {
+	private ImportResult importLine(TransactionCsvLine line) {
 		try {
-			TransactionRecord record = TransactionRecord.fromCsvColumns(CsvUtils.splitLine(row.line()));
-			List<String> validationMessages = validator.validate(record);
-			if (validationMessages.isEmpty()) {
-				return ImportResult.success(row.lineNumber(), record);
-			}
-			return ImportResult.failure(row.lineNumber(), record, validationMessages);
+			TransactionRecord record = TransactionRecord.fromCsvColumns(CsvUtils.splitLine(line.line()));
+			return ImportResult.success(line.lineNumber(), record);
 		} catch (IllegalArgumentException e) {
-			return ImportResult.parseFailure(row.lineNumber(), row.line(), e.getMessage());
+			return ImportResult.parseFailure(line.lineNumber(), line.line(), e.getMessage());
 		}
 	}
 }

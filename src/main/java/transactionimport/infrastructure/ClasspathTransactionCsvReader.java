@@ -10,8 +10,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Component;
-import transactionimport.application.port.CsvRow;
-import transactionimport.application.port.TransactionCsvReader;
+import transactionimport.application.input.TransactionCsvLine;
+import transactionimport.application.input.TransactionCsvReader;
 
 @Component
 // Lombokの@RequiredArgsConstructorは、private finalフィールドを引数に取るコンストラクタを生成する
@@ -29,9 +29,9 @@ public final class ClasspathTransactionCsvReader implements TransactionCsvReader
 	// }
 
 	@Override
-	public List<CsvRow> readRows(String fileName) {
+	public List<TransactionCsvLine> readRows(String fileName) {
 		Resource resource = resourceLoader.getResource("classpath:" + fileName);
-		List<CsvRow> rows = new ArrayList<>();
+		List<TransactionCsvLine> rows = new ArrayList<>();
 
 		// finalizerやCleanerにリソース解放を任せず、明示的なライフサイクル管理を選ぶ
 		// AutoCloseableはtry-with-resourcesで確実にcloseする
@@ -46,7 +46,7 @@ public final class ClasspathTransactionCsvReader implements TransactionCsvReader
 			int lineNumber = 1;
 			while ((line = reader.readLine()) != null) {
 				lineNumber++;
-				rows.add(new CsvRow(lineNumber, line));
+				rows.add(new TransactionCsvLine(lineNumber, line));
 			}
 			return List.copyOf(rows);
 		} catch (IOException e) {

@@ -17,9 +17,9 @@ public record TransactionRecord(
 		String merchantId,
 		String merchantName,
 		BigDecimal amount,
-		String currency,
+		CurrencyCode currency,
 		LocalDate transactionDate,
-		String status
+		TransactionStatus status
 ) implements Comparable<TransactionRecord> {
 
 	private static final int COLUMN_COUNT = 8;
@@ -29,14 +29,18 @@ public record TransactionRecord(
 	private static final DateTimeFormatter CSV_DATE_FORMATTER = DateTimeFormatter.ISO_LOCAL_DATE;
 
 	public TransactionRecord {
-		Objects.requireNonNull(transactionId, "transactionId");
-		Objects.requireNonNull(cardId, "cardId");
-		Objects.requireNonNull(merchantId, "merchantId");
-		Objects.requireNonNull(merchantName, "merchantName");
+		requireText(transactionId, "transactionId");
+		requireText(cardId, "cardId");
+		requireText(merchantId, "merchantId");
+		requireText(merchantName, "merchantName");
+
 		Objects.requireNonNull(amount, "amount");
 		Objects.requireNonNull(currency, "currency");
 		Objects.requireNonNull(transactionDate, "transactionDate");
 		Objects.requireNonNull(status, "status");
+		if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+			throw new IllegalArgumentException("amount must be positive");
+		}
 	}
 
 	// コンストラクタではなくstatic factory methodを使い、生成意図を名前で表現する
@@ -51,22 +55,15 @@ public record TransactionRecord(
 				columns.get(2),
 				columns.get(3),
 				new BigDecimal(columns.get(4)),
-				columns.get(5),
+				CurrencyCode.fromCsvValue(columns.get(5)),
 				LocalDate.parse(columns.get(6), CSV_DATE_FORMATTER),
-				columns.get(7));
+				TransactionStatus.fromCsvValue(columns.get(7)));
 	}
 
-	public boolean hasRequiredText() {
-		return hasText(transactionId)
-				&& hasText(cardId)
-				&& hasText(merchantId)
-				&& hasText(merchantName)
-				&& hasText(currency)
-				&& hasText(status);
-	}
-
-	private boolean hasText(String value) {
-		return value != null && !value.isBlank();
+	private static void requireText(String value, String fieldName) {
+		if (value == null || value.isBlank()) {
+			throw new IllegalArgumentException(fieldName + " must not be blank");
+		}
 	}
 
 	// recordの標準toStringで状態は読めるため、このCSV行表現では自前実装しない

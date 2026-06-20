@@ -1,6 +1,7 @@
 package transactionimport.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,22 @@ class TransactionRecordTests {
 
 		assertThat(List.of(older, newer, sameDateLowerId).stream().sorted().toList())
 				.containsExactly(sameDateLowerId, older, newer);
+	}
+
+	@Test
+	void rejectsBlankRequiredTextOnCreation() {
+		assertThatThrownBy(() -> TransactionRecord.fromCsvColumns(List.of(
+				"tx-003", "card-003", "m-003", "", "1200", "JPY", "2026-06-01", "APPROVED")))
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessage("merchantName must not be blank");
+	}
+
+	@Test
+	void rejectsNonPositiveAmountOnCreation() {
+		assertThatThrownBy(() -> TransactionRecord.fromCsvColumns(List.of(
+				"tx-003", "card-003", "m-003", "Unknown Shop", "-1200", "JPY", "2026-06-01", "APPROVED")))
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessage("amount must be positive");
 	}
 
 	private TransactionRecord sample(String transactionId, String merchantName, String amount, String transactionDate) {

@@ -1,4 +1,4 @@
-package transactionimport.application.port;
+package transactionimport.application.input;
 
 import java.util.List;
 
@@ -8,5 +8,5 @@ public interface TransactionCsvReader {
 	// 抽象クラスではなくinterfaceでCSV読込の契約だけを表す
 	// Implementation Technique 21:
 	// 後からdefault methodを足して責務を増やさず、小さな契約に保つ
-	List<CsvRow> readRows(String fileName);
+	List<TransactionCsvLine> readRows(String fileName);
 }

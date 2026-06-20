@@ -6,6 +6,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import transactionimport.domain.ImportResult;
 import transactionimport.domain.TransactionRecord;
+import transactionimport.domain.TransactionStatus;
 
 class ImportReportTests {
 
@@ -23,5 +24,6 @@ class ImportReportTests {
 		assertThat(report.failureResults())
 				.extracting(ImportResult::transactionId)
 				.containsExactly("tx-001", "tx-002");
+		assertThat(report.statusCounts()).containsEntry(TransactionStatus.APPROVED, 2L);
 	}
 }

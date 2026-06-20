@@ -16,19 +16,27 @@
 | Utility Class | 状態を持たないstatic helperは、`final class`と`private constructor`でインスタンス化を防ぐ | `CsvUtils` |
 | Reusable Constant Object | `DateTimeFormatter`など毎回作る必要がないものは`static final`で保持する | `TransactionRecord.CSV_DATE_FORMATTER` |
 | Resource Lifecycle | ファイルやStreamのようなCloseableは、処理範囲を明確にして確実に閉じる | `ClasspathTransactionCsvReader.readRows` |
-| Record as Value Object | 全フィールド一致でよい値オブジェクトはrecordに任せ、`equals/hashCode/toString`の手書きを避ける | `TransactionRecord`, `ImportReport`, `CsvRow` |
+| Record as Value Object | 全フィールド一致でよい値オブジェクトはrecordに任せ、`equals/hashCode/toString`の手書きを避ける | `TransactionRecord`, `ImportReport`, `TransactionCsvLine` |
 | Custom `toString` | record標準出力では出したくない値がある場合だけ、自前で出力内容を制御する | `ImportResult.toString` |
 | Avoid `clone` | コピーが必要な場合は`clone`ではなく、copy factoryや`toBuilder`を検討する | `TransactionImportOptions.toBuilder` |
 | Natural Ordering | ログやレポートで自然な並び順が必要な値だけ`Comparable`を実装する | `TransactionRecord.compareTo`, `ImportResult.reportOrder` |
-| No Retained References | キャッシュ、Listener、コールバックを持たない処理では、不要な参照解放処理を作らない | `TransactionValidator` |
+| No Retained References | キャッシュ、Listener、コールバックを持たない処理では、不要な参照解放処理を作らない | 現時点では該当する状態保持処理を作らない |
 | Persistence方式の選択 | 大量データ処理やバッチでは、JPAよりも明示的なSQLやJDBC系の方が処理内容を把握しやすい場合がある | 今回はJPA Entityを作らず、CSV行はrecordの値オブジェクトとして扱う。DB連携を追加する場合も、まずは`JdbcTemplate`、`NamedParameterJdbcTemplate`、MyBatis、明示的なRepository実装を検討する |
-| Generics over raw types | `List`や`Map`の要素型をコンパイル時に保証したいとき | `List<CsvRow>`, `List<ImportResult>`のように型引数を明示する |
+| Generics over raw types | `List`や`Map`の要素型をコンパイル時に保証したいとき | `List<TransactionCsvLine>`, `List<ImportResult>`のように型引数を明示する |
 | List over arrays | ジェネリックな値の集まりを扱うとき | CSV行、検証メッセージ、インポート結果は配列ではなく`List`で扱う |
 | Standard API first | 汎用的なジェネリック処理を自作したくなったとき | `List.copyOf`, `List.of`, `Map.of`など標準APIで足りるなら自作しない |
 | Generic result type | 複数ユースケースで同じ結果型を自然に共有できるとき | 今回の`ImportResult`は取引明細専用なので具体型を優先し、必要になったら`ImportResult<T>`を検討する |
 | Bounded wildcard | 入力コレクションの柔軟性を上げたいとき | 今回は`List<ImportResult>`で十分とし、API利用者が増えたら`Collection<? extends ...>`を検討する |
 | Avoid generic varargs | ヒープ汚染やunchecked warningを避けたいとき | 複数の値はvarargsではなく`Collection`で受け取る |
 | Typed metadata container | `Map<String, Object>`を避けて型安全にメタデータを扱いたいとき | 将来`ImportContext`や`TypedKey<T>`として検討する |
+| Enum as type-safe constants | 状態、種類、区分、コードなど固定された値集合を型安全に扱いたいとき | `TransactionStatus`, `CurrencyCode` |
+| Enum fields over ordinal | enumの表示順、エラーコード、優先度などに意味を持たせたいとき | 今回はordinalに業務的な意味を持たせず、必要になればenumフィールドを追加する |
+| EnumSet for allowed values | enum値の許可リストや有効化オプションを表したいとき | 今回は複数選択要件がないため導入せず、必要になった場合だけ検討する |
+| EnumMap | enumごとの集計を型安全に扱いたいとき | `ImportReport`でステータス別件数を`EnumMap<TransactionStatus, Long>`に集計する |
+| Avoid behavior-heavy enum | enumに業務処理や外部依存を持たせたくなったとき | ユースケース固有の検証が必要になったら、enumではなくValidator Beanに分離する |
+| Annotation over naming pattern | 命名規約ではなく明示的なメタ情報を使いたいとき | Spring/JUnitの標準アノテーションを利用し、独自命名規約に依存しない |
+| Consistent `@Override` | interface実装やメソッド上書きをコンパイラに検証させたいとき | Validator実装、Reader実装、Comparable、toString |
+| Marker interface | 型として制約を表したいとき | `ImportCommand`などが必要になった場合に検討する |
 
 ## クラスとインタフェース周りの実装テクニック
 
@@ -39,12 +47,12 @@
 | 17 | 可変性を最小限にする | 値オブジェクトはrecordを使い、`List.copyOf`で防御的コピーを行う |
 | 18 | 継承よりコンポジションを選ぶ | `TransactionImportService`がCSV読込と検証をDIされた部品へ委譲する |
 | 19 | 継承前提でないクラスは継承させない | Service、Runner、Reader、Validator実装を`final`にする |
-| 20 | 抽象クラスよりinterfaceを選ぶ | `TransactionValidator`をinterface化し、`DefaultTransactionValidator`へ実装を分ける |
-| 21 | interfaceは後の変更を考えて小さく保つ | `TransactionCsvReader`と`TransactionValidator`は単一責務のメソッドだけを持つ |
+| 20 | 抽象クラスよりinterfaceを選ぶ | `TransactionCsvReader`をinterfaceにし、CSV読込の実装詳細を差し替え可能にする |
+| 21 | interfaceは後の変更を考えて小さく保つ | `TransactionCsvReader`はCSV行を読む単一責務のメソッドだけを持つ |
 | 22 | interfaceを定数置き場にしない | CSV列数や区切り文字はinterfaceではなく、利用箇所近くの`private static final`に置く |
 | 23 | タグ付きクラスよりクラス分離を検討する | `ImportResult`はまだ簡単な結果表現に留め、振る舞いが増えたら成功/失敗の分離を検討する |
 | 24 | 非staticメンバークラスよりstaticメンバークラスを選ぶ | `TransactionImportOptions.Builder`を`static`メンバークラスにする |
-| 25 | 1ソースファイルに1トップレベルクラス | `DefaultTransactionValidator`は`TransactionValidator.java`へ同居させず、別ファイルに分ける |
+| 25 | 1ソースファイルに1トップレベルクラス | `TransactionStatus`や`CurrencyCode`は、それぞれ専用ファイルに分ける |
 
 ## メモ
 
@@ -72,7 +80,7 @@ DI対象の依存は`private final`フィールドにして、コンストラク
 
 継承は親クラスの実装詳細に子クラスが引きずられやすく、変更の影響範囲も読みにくくなります。`BaseService`や`AbstractValidator`を作って共通処理を使い回したくなったら、まず部品クラスへ切り出してDIできないかを考えます。
 
-このプロジェクトでは、`TransactionImportService`が`TransactionCsvReader`や`TransactionValidator`を部品として持ち、処理を委譲します。これは具体クラスを直接持つことだけを意味せず、`interface + 実装クラス + DI`で抽象に依存する形もコンポジションとして扱います。
+このプロジェクトでは、`TransactionImportService`が`TransactionCsvReader`を部品として持ち、CSV読込を委譲します。これは具体クラスを直接持つことだけを意味せず、`interface + 実装クラス + DI`で抽象に依存する形もコンポジションとして扱います。
 
 継承を使ってよいのは、`CsvImportException extends RuntimeException`のように本当に「A is a B」と言える場合、またはフレームワークが継承を前提にしている場合に限ります。共通処理を呼びたいだけの`extends BaseService`や`extends CommonValidator`は避けます。
 
@@ -82,7 +90,7 @@ DI対象の依存は`private final`フィールドにして、コンストラク
 
 interfaceは、呼び出し側が依存してよい契約だけを表します。
 
-実装クラスにinterfaceへ存在しないpublicメソッドを増やすと、呼び出し側が具体クラスに依存しやすくなります。そうなると、`TransactionValidator`を別実装へ差し替える設計が崩れます。
+実装クラスにinterfaceへ存在しないpublicメソッドを増やすと、呼び出し側が具体クラスに依存しやすくなります。そうなると、`TransactionCsvReader`を別実装へ差し替える設計が崩れます。
 
 実装クラス固有の処理が必要な場合は、まず`private`な補助メソッドに閉じます。外から呼ぶ必要があるなら、それは本当にinterfaceの契約に含めるべきか、別のinterfaceに分けるべきかを検討します。
 
@@ -94,7 +102,7 @@ recordは標準で`equals`、`hashCode`、`toString`を持ちます。
 
 `TransactionRecord`はCSVから作られる値オブジェクトとして、record標準の全フィールド一致を同一性にしています。独自の同一性が必要になったら、recordのまま進めるか通常classに切り替えるかを検討します。
 
-このプロジェクトでは、`TransactionRecord`、`ImportReport`、`CsvRow`のように、CSVから作られる値や集計結果を表すものにはrecordを使います。
+このプロジェクトでは、`TransactionRecord`、`ImportReport`、`TransactionCsvLine`のように、CSVから作られる値や集計結果を表すものにはrecordを使います。
 
 ### Recordを使わない方がよい場合
 
@@ -130,7 +138,7 @@ recordは、不変データを運ぶ値オブジェクトやDTOに向いてい�
 
 raw typeは使わず、`List`や`Map`には必ず型引数を付けます。
 
-CSV行、検証結果、インポート結果のような集まりは、`List<CsvRow>`や`List<ImportResult>`として表現します。これにより、実行時の`ClassCastException`ではなく、コンパイル時に型の不一致を検出できます。
+CSV行、検証結果、インポート結果のような集まりは、`List<TransactionCsvLine>`や`List<ImportResult>`として表現します。これにより、実行時の`ClassCastException`ではなく、コンパイル時に型の不一致を検出できます。
 
 `new ArrayList<>()`の`<>`はdiamond演算子です。左辺が`List<ImportResult>`なら、右辺の`ArrayList`も`ImportResult`を要素に持つものとして推論されます。そのため、通常は`new ArrayList<ImportResult>()`まで書く必要はありません。
 
@@ -181,6 +189,74 @@ CSV行、検証メッセージ、インポート結果は配列ではなく`List
 実行ID、ファイル名、開始時刻、dryRunなどのメタデータを雑に`Map<String, Object>`で扱うと、取り出し時にキャストが必要になり型安全性が落ちます。
 
 必要になったら、`TypedKey<T>`を使った型安全なメタデータコンテナを検討します。ただし初期実装では過剰設計になりやすいため、今すぐ導入しません。
+
+### Enum as Type-safe Constants
+
+取引ステータス、通貨、検証エラーコードなど、取り得る値が固定されているものは`String`や`int`定数ではなくenumで表現します。
+
+CSVから読み取る値は文字列ですが、アプリ内部では`TransactionStatus`や`CurrencyCode`として扱います。これにより、扱える値を型で制限できます。
+
+enumはJava言語側で固定インスタンスとして管理されるため、Spring BeanのようにDIする対象ではありません。そのため、enumには業務処理や外部依存を持たせず、型安全な定数群として扱います。
+
+このプロジェクトでは、`TransactionRecord`の`status`と`currency`を文字列ではなくenumにしています。
+
+### Enum fields over ordinal
+
+enumの`ordinal()`に業務的な意味を持たせません。
+
+宣言順を変えると`ordinal()`も変わるため、エラーコード、表示順、優先度、CSV列番号には使いません。必要な値は、enumのインスタンスフィールドとして明示します。
+
+現時点では、`TransactionStatus`や`CurrencyCode`に表示順や外部コードを持たせていません。将来、エラーコードやレポート表示順が必要になったら、`ValidationErrorCode.code`や`ValidationErrorCode.reportOrder`のようなフィールドを追加します。
+
+### EnumSet for Allowed Values
+
+複数のenum値を組み合わせる場合は、`int`ビットフラグではなく`EnumSet`を使います。
+
+主な用途は、ドメインオブジェクトそのものではなく、処理条件やオプションです。
+
+- 処理対象にする明細区分
+- 出力対象にするステータス
+- 有効化する検証カテゴリ
+
+現時点で複数選択の要件がない場合は無理に導入しません。`int`ビットフラグや`List<String>`で許可リストを持ちたくなったら、`EnumSet`や`Set` of enumを検討します。
+
+### EnumMap
+
+enumごとの集計は、配列と`ordinal()`ではなく`EnumMap`を使います。
+
+エラーコード別件数、取引ステータス別件数、通貨別件数などに向いています。キーがenumに限定されるため、`HashMap`よりも意図が明確になります。
+
+このプロジェクトでは、`ImportReport`で取引ステータス別件数を`EnumMap<TransactionStatus, Long>`に集計します。
+
+### Avoid Behavior-heavy enum
+
+enumに業務ロジックを詰め込みすぎません。
+
+enumはinterfaceを実装できますが、Spring Beanとして生成されるわけではありません。そのため、Repository、外部APIクライアント、設定値、Clockなどを自然にDIできません。
+
+検証処理、パース処理、DB書き込み、通知処理などは、enumではなくinterface + 実装クラス + DIで表現します。
+
+enumに持たせてよいのは、値に紐づく小さな属性や、値に閉じた単純な変換処理までです。このプロジェクトでは、明細として成立する最低限の不変ルールは`TransactionRecord`生成時に確認し、ユースケース固有の検証が必要になったらValidator Beanとして分離します。
+
+### Annotation over naming pattern
+
+名前で意味を判定する設計は避けます。
+
+SpringやJUnitのように、処理対象やメタ情報はアノテーションで明示します。このプロジェクトでは独自アノテーションを無理に作らず、まずは標準的な`@Component`、`@Service`、`@Test`などを使います。
+
+### Consistent `@Override`
+
+interface実装や親クラスのメソッドを上書きする場合は、`@Override`を付けます。
+
+これは読みやすさのためだけではなく、シグネチャミスをコンパイラに検出させるための補助です。設計の主役ではありませんが、Javaコードの基本的な安全装置として一貫して使います。
+
+### Marker interface
+
+メソッドを持たなくても、型として制約したい場合はマーカーinterfaceを検討します。
+
+アノテーションはメタ情報には向いていますが、コンパイル時に「この型だけ受け取る」と表現したい場合はinterfaceの方が適しています。
+
+ただし初期実装では過剰設計になりやすいため、必要になるまで導入しません。
 
 ### Persistence方式の選択：JPAを使わない判断
 
