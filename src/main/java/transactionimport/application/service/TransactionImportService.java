@@ -38,6 +38,8 @@ public final class TransactionImportService {
 		// 右辺のnew ArrayList<>()はdiamond演算子で、左辺の型からImportResultを推論できる
 		List<ImportResult> results = new ArrayList<>();
 
+		// Implementation Technique 45:
+		// 1行ごとに例外をImportResultへ変換するため、Streamではなくfor文で明示的に扱う
 		for (TransactionCsvLine line : csvReader.readRows(options.fileName())) {
 			results.add(importLine(line));
 		}

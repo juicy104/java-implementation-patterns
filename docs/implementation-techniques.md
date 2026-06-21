@@ -35,8 +35,15 @@
 | EnumMap | enumごとの集計を型安全に扱いたいとき | `ImportReport`でステータス別件数を`EnumMap<TransactionStatus, Long>`に集計する |
 | Avoid behavior-heavy enum | enumに業務処理や外部依存を持たせたくなったとき | ユースケース固有の検証が必要になったら、enumではなくValidator Beanに分離する |
 | Annotation over naming pattern | 命名規約ではなく明示的なメタ情報を使いたいとき | Spring/JUnitの標準アノテーションを利用し、独自命名規約に依存しない |
-| Consistent `@Override` | interface実装やメソッド上書きをコンパイラに検証させたいとき | Validator実装、Reader実装、Comparable、toString |
+| Consistent `@Override` | interface実装やメソッド上書きをコンパイラに検証させたいとき | Reader実装、Comparable、toString |
 | Marker interface | 型として制約を表したいとき | `ImportCommand`などが必要になった場合に検討する |
+| Lambda over anonymous class | 関数型インタフェースを簡潔に実装したいとき | `ImportResult.reportOrder`で無名クラスではなくラムダを使う |
+| Method reference | 既存メソッドを呼ぶだけのラムダを簡潔にしたいとき | `ImportResult::isFailure`, `ImportResult::record`, `TransactionRecord::status` |
+| Standard functional interface | 汎用的な関数を引数に渡したいとき | `Comparator`や`Predicate`相当の処理は標準APIを使い、業務契約は独自interfaceにする |
+| Stream with care | データ変換や集計を読みやすく書きたいとき | 失敗結果の抽出・並び替え、ステータス別集計に使う。例外処理が絡む1行処理はfor文にする |
+| Side-effect-free stream | Stream内で外部状態を変更したくないとき | `ImportReport`のステータス別件数は外部Map更新ではなくcollectorで作る |
+| Collection over Stream return type | 呼び出し側が扱いやすいAPIにしたいとき | `TransactionCsvReader.readRows`は`Stream`ではなく`List<TransactionCsvLine>`を返す |
+| Avoid parallelStream | 安易な並列化による不安定さを避けたいとき | 初期実装では`parallelStream()`を使わず、必要ならExecutorService等を検討する |
 
 ## クラスとインタフェース周りの実装テクニック
 
@@ -257,6 +264,60 @@ interface実装や親クラスのメソッドを上書きする場合は、`@Ove
 アノテーションはメタ情報には向いていますが、コンパイル時に「この型だけ受け取る」と表現したい場合はinterfaceの方が適しています。
 
 ただし初期実装では過剰設計になりやすいため、必要になるまで導入しません。
+
+### Lambda over Anonymous Class
+
+関数型インタフェースをその場で実装するだけなら、無名クラスではなくラムダを使います。
+
+このプロジェクトでは、`ImportResult.reportOrder`のような短いComparatorをラムダで表現します。ただし、ラムダが長くなったり、処理の意味が読み取りにくくなる場合は、無理にインライン化せず名前付きメソッドへ切り出します。
+
+### Method Reference
+
+ラムダが既存メソッドを呼ぶだけなら、メソッド参照を使います。
+
+`ImportResult::isFailure`、`ImportResult::record`、`TransactionRecord::status`のように書くことで、Streamの流れを簡潔に表現できます。ただし、引数の意味が見えにくくなる場合や、少し条件を補足した方が読みやすい場合はラムダを優先します。
+
+### Standard Functional Interface
+
+汎用的な関数を表すだけなら、標準の関数型インタフェースを使います。
+
+Comparator、Predicate、Function、Consumer、Supplierなどで表現できる処理のために、独自の関数型interfaceを増やしすぎません。
+
+一方で、業務上の契約を表す場合は独自interfaceを定義します。例えばCSV読込は単なる関数ではなく、アプリケーションが入力として要求する契約なので`TransactionCsvReader`として名前を付けています。
+
+### Stream with Care
+
+Streamは、データ変換や集計の流れを読みやすく表現できる場合に使います。
+
+失敗結果だけを抽出する、並び替える、ステータス別件数を集計する、といった処理には向いています。
+
+一方で、例外処理、ログ出力、状態更新、複雑な分岐が多い処理では、for文の方が読みやすいことがあります。このプロジェクトでは、CSV 1行ごとのパース失敗を`ImportResult`へ変換する処理はfor文で明示しています。
+
+Streamを使うこと自体を目的にせず、読みやすさを基準に選びます。
+
+### Side-effect-free Stream
+
+Streamの途中で外部のListやMapを更新する副作用は避けます。
+
+`forEach`で外部コレクションに追加するのではなく、`toList`や`collect`で結果を作ります。集計も、外部Mapを直接更新するのではなく、collectorを使います。
+
+このプロジェクトでは、`ImportReport`のステータス別件数を`Collectors.groupingBy`で作り、Map更新の副作用をStream外に漏らさないようにしています。
+
+### Collection over Stream Return Type
+
+メソッドの戻り値は、基本的に`Stream<T>`より`List<T>`や`Collection<T>`を選びます。
+
+呼び出し側が複数回走査したり、サイズを確認したり、デバッグしやすくなるためです。
+
+`TransactionCsvReader.readRows`は`List<TransactionCsvLine>`を返します。巨大ファイルを遅延処理したい場合はStreamを返す選択肢もありますが、その場合はファイルやReaderのcloseタイミングが曖昧にならないよう注意します。
+
+### Avoid parallelStream
+
+`parallelStream()`は安易に使いません。
+
+CSV行が多い場合でも、並列化すれば必ず速くなるわけではありません。ログ順序、例外処理、DB接続、外部API、スレッドプール制御などが難しくなります。
+
+並列化が必要になった場合は、`parallelStream()`ではなく、チャンク分割とExecutorService、CompletableFuture、Spring TaskExecutorを使い、スレッド数や例外処理を明示的に管理する方針にします。
 
 ### Persistence方式の選択：JPAを使わない判断
 

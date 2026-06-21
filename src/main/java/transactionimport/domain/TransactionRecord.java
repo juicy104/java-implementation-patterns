@@ -73,6 +73,8 @@ public record TransactionRecord(
 	// record標準equalsと矛盾しにくいよう、同じ日付・IDの場合は残りのフィールドもタイブレークに使う
 	@Override
 	public int compareTo(TransactionRecord other) {
+		// Method reference:
+		// TransactionRecord::cardId は、(left, right) -> left.cardId().compareTo(right.cardId())相当の比較キー指定
 		int result = Comparator.comparing(TransactionRecord::transactionDate)
 				.thenComparing(TransactionRecord::transactionId)
 				.thenComparing(TransactionRecord::cardId)

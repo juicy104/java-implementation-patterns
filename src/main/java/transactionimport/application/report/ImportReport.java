@@ -3,7 +3,9 @@ package transactionimport.application.report;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import transactionimport.domain.ImportResult;
+import transactionimport.domain.TransactionRecord;
 import transactionimport.domain.TransactionStatus;
 
 // Implementation Technique 16:
@@ -27,12 +29,17 @@ public record ImportReport(
 				.toList();
 		// Implementation Technique 37:
 		// enumごとの集計はordinalを配列indexに使わず、EnumMapで型安全に扱う
-		EnumMap<TransactionStatus, Long> statusCounts = new EnumMap<>(TransactionStatus.class);
-		for (ImportResult result : results) {
-			if (result.record() != null) {
-				statusCounts.merge(result.record().status(), 1L, Long::sum);
-			}
-		}
+		// Implementation Technique 46:
+		// Streamでは外部Mapを更新せず、collectorで集計結果を作る
+		// 例外処理やログ出力が絡む場合は、無理にStream化せずfor文を選ぶ
+		Map<TransactionStatus, Long> statusCounts = results.stream()
+				.map(ImportResult::record)
+				.filter(record -> record != null)
+				.collect(Collectors.groupingBy(
+						TransactionRecord::status,
+						// groupingByのsupplierで、enumキーに適したEnumMapを集計先として指定する
+						() -> new EnumMap<>(TransactionStatus.class),
+						Collectors.counting()));
 
 		return new ImportReport(
 				results.size(),
