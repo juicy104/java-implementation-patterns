@@ -44,6 +44,14 @@
 | Side-effect-free stream | Stream内で外部状態を変更したくないとき | `ImportReport`のステータス別件数は外部Map更新ではなくcollectorで作る |
 | Collection over Stream return type | 呼び出し側が扱いやすいAPIにしたいとき | `TransactionCsvReader.readRows`は`Stream`ではなく`List<TransactionCsvLine>`を返す |
 | Avoid parallelStream | 安易な並列化による不安定さを避けたいとき | 初期実装では`parallelStream()`を使わず、必要ならExecutorService等を検討する |
+| Parameter validation | publicメソッドや外部入力の前提条件を早期に検査したいとき | `TransactionRecord.fromCsvColumns`, `TransactionImportService.importFile`, `TransactionCsvLine` |
+| Defensive copy | 可変コレクションを内部状態として保持するとき | `ImportResult.messages`, `ImportReport.failureResults`, `ImportReport.statusCounts` |
+| Careful method signature | 呼び出し側に誤用されにくいAPIを作りたいとき | boolean引数を並べず、`TransactionImportOptions`にまとめる |
+| Avoid confusing overloads | 引数違いのメソッドが増えて呼び出し側が迷うとき | オプション違いはoverloadではなくOptionsやstatic factoryへ寄せる |
+| Careful varargs | 複数要素を受け取るAPIを作るとき | generic varargsは避け、`List<ImportResult>`などCollection/Listで受け取る |
+| Empty collection over null | 0件結果を安全に返したいとき | `messages`, `failureResults`, `statusCounts`はnullではなく空コレクションを返す |
+| Optional return with care | 単一値が存在しない可能性を表したいとき | CSVパースのように失敗理由が必要な処理はOptionalではなくResult型で表現する |
+| Public API documentation | 呼び出し側に契約を伝えたいとき | public interface / record / service methodに最低限のJavadocを書く |
 
 ## クラスとインタフェース周りの実装テクニック
 
@@ -318,6 +326,68 @@ Streamの途中で外部のListやMapを更新する副作用は避けます。
 CSV行が多い場合でも、並列化すれば必ず速くなるわけではありません。ログ順序、例外処理、DB接続、外部API、スレッドプール制御などが難しくなります。
 
 並列化が必要になった場合は、`parallelStream()`ではなく、チャンク分割とExecutorService、CompletableFuture、Spring TaskExecutorを使い、スレッド数や例外処理を明示的に管理する方針にします。
+
+### Parameter Validation
+
+publicメソッドや外部入力を受け取るメソッドでは、入口でパラメータを検査します。
+
+CSVは外部入力なので、列数、必須項目、数値、enum変換、日付形式などを早い段階で確認します。nullを許容しない引数には`Objects.requireNonNull`を使い、空文字や0以下の金額のような業務上不正な値は明示的に例外またはResult型として扱います。
+
+例外メッセージには原因調査に必要な情報を入れます。ただし、機微情報やCSVの生行全体を不用意に例外やログへ出さないようにします。
+
+### Defensive Copy
+
+可変コレクションを内部状態として保持する場合は、防御的コピーを行います。
+
+recordであっても、componentにListやMapのような可変コレクションを持つ場合、そのまま保持すると外部から変更される可能性があります。
+
+このプロジェクトでは、`ImportResult.messages`、`ImportReport.failureResults`、`ImportReport.statusCounts`をcompact constructorでコピーします。これにより、static factory以外から生成された場合でも不変に近い状態を保てます。
+
+防御的コピーは、外から渡されたコレクションそのものを保持しないためのコピーです。`List.copyOf`や`Map.copyOf`は外側の入れ物を変更不可の形でコピーします。
+
+ただし、通常の防御的コピーでは中身の要素オブジェクトまでは複製しません。コピー元Listとコピー先Listは別の入れ物になりますが、中の`ImportResult`などは同じメモリ上のオブジェクトを指します。
+
+deep copyは、入れ物だけでなく中に入っている要素オブジェクト自体も別インスタンスとして複製する考え方です。
+
+このプロジェクトでは、要素の`ImportResult`や`TransactionRecord`もrecord中心の不変値として扱うため、まずは入れ物の防御的コピーで十分です。要素自体がmutableになった場合は、deep copyや専用DTOへの詰め替えを検討します。
+
+### Careful Method Signature
+
+メソッドの引数や戻り値は、呼び出し側の誤用を減らすように設計します。
+
+boolean引数が増えると、呼び出し側で`true, false, true`の意味が分かりにくくなります。その場合は、`TransactionImportOptions`のようなOptionsオブジェクトにまとめます。
+
+### Avoid Confusing Overloads
+
+オーバーロードは便利ですが、引数の型や数が似ていると呼び出し側を迷わせます。
+
+特に、ファイルパス、Resource、dryRunフラグのような違いで似たメソッドが増える場合は、Optionsオブジェクトや名前付きstatic factory methodを優先します。
+
+### Careful Varargs
+
+varargsは少数の値を簡単に渡せる一方で、ジェネリック型と組み合わせると警告やヒープ汚染の原因になります。
+
+このプロジェクトでは、複数件の結果やエラーはvarargsではなく、Collection/Listで受け取ることを基本にします。例えば`ImportReport.from`は`List<ImportResult>`を受け取ります。
+
+### Empty Collection over null
+
+結果が0件の場合でも、nullではなく空コレクションを返します。
+
+呼び出し側が毎回nullチェックする必要をなくし、for文やStreamでそのまま扱えるようにするためです。`ImportResult.success`は`messages`に`List.of()`を入れ、失敗がない場合もnullにしません。
+
+### Optional Return with Care
+
+Optionalは「存在しないかもしれない単一の戻り値」に使います。
+
+フィールドや引数には基本的に使いません。コレクションの場合は`Optional<List<T>>`ではなく、空Listを返します。
+
+CSVパースのように失敗理由を返したい処理では、Optionalだけでは情報が足りません。このプロジェクトでは、成功/失敗、行番号、失敗メッセージを持てる`ImportResult`で表現します。
+
+### Public API Documentation
+
+publicなinterface、record、主要メソッドにはJavadocを書きます。
+
+特に、引数の前提、戻り値の意味、例外条件、null許容方針、処理の副作用を明示します。すべてを長文にするのではなく、呼び出し側が迷うところを短く書く方針にします。
 
 ### Persistence方式の選択：JPAを使わない判断
 

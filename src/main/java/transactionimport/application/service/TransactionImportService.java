@@ -2,6 +2,7 @@ package transactionimport.application.service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import transactionimport.application.input.TransactionCsvLine;
@@ -30,7 +31,15 @@ public final class TransactionImportService {
 	// 	this.csvReader = csvReader;
 	// }
 
+	/**
+	 * 指定されたオプションで取引明細CSVを読み込み、行ごとの結果を集計する。
+	 *
+	 * @param options インポート実行オプション。null不可。
+	 * @return インポート集計結果。
+	 */
 	public ImportReport importFile(TransactionImportOptions options) {
+		Objects.requireNonNull(options, "options");
+
 		// Implementation Technique 26:
 		// raw typeは使わず、List<ImportResult>として要素型を明示する
 		// Implementation Technique 28:

@@ -6,6 +6,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
@@ -30,6 +31,8 @@ public final class ClasspathTransactionCsvReader implements TransactionCsvReader
 
 	@Override
 	public List<TransactionCsvLine> readRows(String fileName) {
+		Objects.requireNonNull(fileName, "fileName");
+
 		Resource resource = resourceLoader.getResource("classpath:" + fileName);
 		List<TransactionCsvLine> rows = new ArrayList<>();
 

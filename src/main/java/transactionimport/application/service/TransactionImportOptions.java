@@ -4,6 +4,11 @@ import java.util.Objects;
 
 // Implementation Technique 17:
 // 実行オプションはrecordで不変にし、setterではなくBuilderで生成する
+/**
+ * 取引明細CSVインポートの実行オプション。
+ *
+ * <p>boolean引数を直接並べず、Optionsオブジェクトとして呼び出し意図を表す。</p>
+ */
 public record TransactionImportOptions(
 		String fileName,
 		boolean dryRun,
@@ -14,7 +19,9 @@ public record TransactionImportOptions(
 ) {
 
 	public TransactionImportOptions {
-		Objects.requireNonNull(fileName, "fileName");
+		if (fileName == null || fileName.isBlank()) {
+			throw new IllegalArgumentException("fileName must not be blank");
+		}
 	}
 
 	// デフォルト値つきの生成意図をstatic factory methodの名前で表現する

@@ -11,6 +11,11 @@ import java.util.Objects;
 // publicな値オブジェクトではフィールドを直接公開せず、recordのアクセサで必要な値だけ公開する
 // Implementation Technique 17:
 // recordを使い、生成後に状態が変わらない値オブジェクトとして扱う
+/**
+ * CSVから生成される取引明細の値オブジェクト。
+ *
+ * <p>生成時に必須項目、金額、日付、enum値を検査し、不完全な明細を作らない。</p>
+ */
 public record TransactionRecord(
 		String transactionId,
 		String cardId,
@@ -44,7 +49,14 @@ public record TransactionRecord(
 	}
 
 	// コンストラクタではなくstatic factory methodを使い、生成意図を名前で表現する
+	/**
+	 * CSV列から取引明細を生成する。
+	 *
+	 * @param columns ヘッダーを除いた1行分のCSV列。null不可、8列必須。
+	 * @return 生成された取引明細。
+	 */
 	public static TransactionRecord fromCsvColumns(List<String> columns) {
+		columns = List.copyOf(Objects.requireNonNull(columns, "columns"));
 		if (columns.size() != COLUMN_COUNT) {
 			throw new IllegalArgumentException("Expected " + COLUMN_COUNT + " columns but got " + columns.size());
 		}
