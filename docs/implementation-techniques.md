@@ -52,6 +52,18 @@
 | Empty collection over null | 0件結果を安全に返したいとき | `messages`, `failureResults`, `statusCounts`はnullではなく空コレクションを返す |
 | Optional return with care | 単一値が存在しない可能性を表したいとき | CSVパースのように失敗理由が必要な処理はOptionalではなくResult型で表現する |
 | Public API documentation | 呼び出し側に契約を伝えたいとき | public interface / record / service methodに最低限のJavadocを書く |
+| Minimize local variable scope | 変数の誤用や不要な状態保持を減らしたいとき | ローカル変数は必要な直前で宣言し、メソッド先頭にまとめない |
+| Enhanced for loop | indexが不要なループを安全に書きたいとき | CSV行の逐次処理は拡張for文を使い、行番号は`TransactionCsvLine`に持たせる |
+| Use standard libraries | 自前実装を減らし、安全な標準APIを使いたいとき | `LocalDate`, `DateTimeFormatter`, `BigDecimal`, `List.copyOf`, `Objects.requireNonNull`, `Duration` |
+| Exact numeric type | 金額を正確に扱いたいとき | `amount`は`BigDecimal`で扱い、float/doubleを使わない |
+| Primitive over boxed type | null不要な数値/真偽値を扱うとき | `dryRun`, `successCount`, `failureCount`, `elapsedMillis`はプリミティブを使う |
+| Avoid stringly typed code | 文字列で状態や日付や金額を扱いたくないとき | CSV読込後は`enum`, `LocalDate`, `BigDecimal`に変換する |
+| StringBuilder for repeated concatenation | ループ内で大量の文字列を連結するとき | 現時点では大量の文字列連結を作らず、必要になったら`StringBuilder`を使う |
+| Interface as reference type | 実装詳細に依存したくないとき | public APIは`List`や`Map`で返し、内部だけ`ArrayList`や`EnumMap`を使う |
+| Interface over reflection | 動的生成より型安全な差し替えをしたいとき | Readerなどの差し替えはreflectionではなくinterfaceとSpring DIで行う |
+| Avoid native methods | JVM外の実装依存を避けたいとき | このプロジェクトではnative methodを採用しない |
+| Optimize after measurement | 性能改善を安全に進めたいとき | `TransactionImportRunner`で処理時間をログ出力し、測定後に改善する |
+| Naming conventions | 読みやすく一貫したコードにしたいとき | Java標準の命名規則に従い、役割が伝わる名前を付ける |
 
 ## クラスとインタフェース周りの実装テクニック
 
@@ -388,6 +400,82 @@ CSVパースのように失敗理由を返したい処理では、Optionalだけ
 publicなinterface、record、主要メソッドにはJavadocを書きます。
 
 特に、引数の前提、戻り値の意味、例外条件、null許容方針、処理の副作用を明示します。すべてを長文にするのではなく、呼び出し側が迷うところを短く書く方針にします。
+
+### Minimize Local Variable Scope
+
+ローカル変数は必要な直前で宣言し、できるだけ狭い範囲で使います。
+
+変数の生存範囲が広いほど、途中で誤って使われたり、意味が変わったりしやすくなります。このプロジェクトでは、メソッド先頭に変数をまとめて宣言せず、読み込み、変換、集計の流れの近くで宣言します。
+
+### Enhanced For Loop
+
+indexが不要なループでは、通常のfor文より拡張for文を使います。
+
+CSV行番号が必要な場合は、ループindexに頼るのではなく、`TransactionCsvLine`に`lineNumber`を持たせます。これにより、`i + 2`のような行番号計算をアプリケーション層に広げずに済みます。
+
+### Use Standard Libraries
+
+日付、金額、コレクション、不変化、nullチェック、時間計測などは、Java標準ライブラリやSpringの標準機能を優先します。
+
+このプロジェクトでは、`LocalDate`、`DateTimeFormatter`、`BigDecimal`、`List.copyOf`、`Map.copyOf`、`Objects.requireNonNull`、`Comparator`、`Collectors`、Springの`ResourceLoader`を利用します。自前実装を増やすほど、バグや保守コストが増えます。
+
+### Exact Numeric Type
+
+金額にfloat/doubleは使いません。
+
+取引金額は`BigDecimal`または最小通貨単位の整数で扱います。このプロジェクトでは、CSVの`amount`を文字列から`BigDecimal`へ変換します。
+
+JPYのように小数が不要な通貨だけを扱うなら、将来`long minorUnits`のような最小通貨単位の値オブジェクトへ切り出す選択肢もあります。
+
+### Primitive over Boxed Type
+
+nullが意味を持たない値は、`Integer`や`Boolean`ではなく`int`や`boolean`を使います。
+
+ボクシング型はnullやオートボクシングによるバグを招きやすいため、必要な場合だけ使います。ジェネリクスの値型、外部入力の未指定状態、Mapの集計値などではボクシング型が必要になることがあります。
+
+### Avoid Stringly Typed Code
+
+CSV上の値は文字列ですが、アプリ内部では適切な型へ変換します。
+
+状態は`TransactionStatus`、通貨は`CurrencyCode`、日付は`LocalDate`、金額は`BigDecimal`で表現します。Stringのまま流すと、誤った値がコンパイル時に検出できません。
+
+### StringBuilder for Repeated Concatenation
+
+ループ内で大量の文字列を連結する場合は`StringBuilder`を使います。
+
+単発の文字列連結やログ出力は過剰に気にしません。レポート本文を1つの巨大な文字列として生成するような処理が必要になった場合だけ、`StringBuilder`やWriterを検討します。
+
+### Interface as Reference Type
+
+公開APIでは、`ArrayList`や`HashMap`のような実装型ではなく、`List`や`Map`のようなinterface型で返します。
+
+内部実装を後から変えやすくするためです。このプロジェクトでは、CSV行は`List<TransactionCsvLine>`、ステータス別件数は`Map<TransactionStatus, Long>`として公開します。内部では必要に応じて`ArrayList`や`EnumMap`を使います。
+
+### Interface over Reflection
+
+reflectionは型安全性が低く、実行時エラーになりやすいため、基本的に使いません。
+
+Readerや将来のWriter/Notifierの差し替えは、クラス名文字列から動的生成するのではなく、interfaceとSpring DIで表現します。
+
+### Avoid Native Methods
+
+native methodは、このプロジェクトでは採用しません。
+
+Java/Spring Bootの範囲で実装できるCSVインポートバッチでは、JVM外のコードに依存する必要がないためです。可搬性、デバッグ容易性、セキュリティを優先します。
+
+### Optimize after Measurement
+
+最初から複雑な最適化を入れず、まず正しく読みやすい実装にします。
+
+性能問題が出た場合は、件数、処理時間、I/O、DB、メモリ使用量などを測定してから改善します。このプロジェクトでは、まず`TransactionImportRunner`で処理時間をログに出し、必要になった段階でチャンク処理やExecutorServiceを検討します。
+
+### Naming Conventions
+
+Javaの標準的な命名規則を守ります。
+
+クラス名は`UpperCamelCase`、メソッド名と変数名は`lowerCamelCase`、定数とenum定数は`UPPER_SNAKE_CASE`にします。
+
+また、`Util`や`Manager`のような曖昧な名前を避け、`TransactionCsvReader`、`ImportReport`、`TransactionCsvLine`のように役割が分かる名前を付けます。
 
 ### Persistence方式の選択：JPAを使わない判断
 

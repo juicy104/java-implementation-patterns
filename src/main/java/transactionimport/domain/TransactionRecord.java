@@ -66,7 +66,9 @@ public record TransactionRecord(
 				columns.get(1),
 				columns.get(2),
 				columns.get(3),
+				// 金額はfloat/doubleではなく、正確な数値型のBigDecimalへ変換する
 				new BigDecimal(columns.get(4)),
+				// CSV上はStringでも、アプリ内部ではenumや日付型として扱う
 				CurrencyCode.fromCsvValue(columns.get(5)),
 				LocalDate.parse(columns.get(6), CSV_DATE_FORMATTER),
 				TransactionStatus.fromCsvValue(columns.get(7)));

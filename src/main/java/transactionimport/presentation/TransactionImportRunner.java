@@ -1,5 +1,7 @@
 package transactionimport.presentation;
 
+import java.time.Duration;
+import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,6 +33,10 @@ public final class TransactionImportRunner implements CommandLineRunner {
 
 	@Override
 	public void run(String... args) {
+		// Implementation Technique 67:
+		// 最適化は推測で始めず、まず処理時間を測定できるようにする
+		Instant startedAt = Instant.now();
+
 		TransactionImportOptions options = TransactionImportOptions.builder("sample-transactions.csv")
 				.dryRun(true)
 				.validateOnly(false)
@@ -39,9 +45,10 @@ public final class TransactionImportRunner implements CommandLineRunner {
 				.notifyOnFailure(false)
 				.build();
 		ImportReport report = importService.importFile(options);
+		long elapsedMillis = Duration.between(startedAt, Instant.now()).toMillis();
 
-		log.info("Transaction import finished. options={}, total={}, success={}, failure={}",
-				options, report.totalCount(), report.successCount(), report.failureCount());
+		log.info("Transaction import finished. options={}, total={}, success={}, failure={}, elapsedMs={}",
+				options, report.totalCount(), report.successCount(), report.failureCount(), elapsedMillis);
 		report.failureResults().forEach(result ->
 				log.warn("Invalid transaction. line={}, transactionId={}, reasons={}",
 						result.lineNumber(), result.transactionId(), result.messages()));
