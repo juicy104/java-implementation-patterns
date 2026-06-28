@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Component;
+import transactionimport.application.input.CsvReadException;
 import transactionimport.application.input.TransactionCsvLine;
 import transactionimport.application.input.TransactionCsvReader;
 
@@ -53,7 +54,8 @@ public final class ClasspathTransactionCsvReader implements TransactionCsvReader
 			}
 			return List.copyOf(rows);
 		} catch (IOException e) {
-			throw new IllegalStateException("Failed to read transaction CSV: " + fileName, e);
+			// IOExceptionをそのまま漏らさず、CSV読込というアプリケーション文脈の例外へ変換する
+			throw new CsvReadException("Failed to read transaction CSV. fileName=" + fileName, e);
 		}
 	}
 }

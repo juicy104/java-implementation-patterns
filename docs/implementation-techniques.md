@@ -64,6 +64,15 @@
 | Avoid native methods | JVM外の実装依存を避けたいとき | このプロジェクトではnative methodを採用しない |
 | Optimize after measurement | 性能改善を安全に進めたいとき | `TransactionImportRunner`で処理時間をログ出力し、測定後に改善する |
 | Naming conventions | 読みやすく一貫したコードにしたいとき | Java標準の命名規則に従い、役割が伝わる名前を付ける |
+| Exception only for exceptional cases | 通常分岐と異常系を分けたいとき | 行単位のパース失敗は例外で止めず、`ImportResult`で返す |
+| Result type for row-level failure | 一部の行が失敗してもバッチを継続したいとき | `ImportResult.success/failure/parseFailure` |
+| Avoid excessive checked exceptions | 呼び出し側をtry-catchだらけにしたくないとき | CSV行単位の失敗はchecked exceptionにしない |
+| Standard exceptions | 意味が合う標準例外を使いたいとき | `IllegalArgumentException`, `Objects.requireNonNull` |
+| Exception translation | 低レベル例外をアプリ文脈の例外へ変換したいとき | `IOException`を`CsvReadException`へ変換する |
+| Document thrown exceptions | public APIの契約を明示したいとき | reader / parser / enum変換メソッドのJavadocに例外条件を書く |
+| Failure-capture message | 障害調査しやすい例外メッセージにしたいとき | fileName, column count, column nameなどを含め、rawLine全体は避ける |
+| Failure atomicity | 失敗時に中途半端な状態を残したくないとき | 行単位結果を集め、最後に`ImportReport`を生成する |
+| Do not ignore exceptions | 例外の握りつぶしを避けたいとき | catchした例外は再スローまたは`ImportResult`化する |
 
 ## クラスとインタフェース周りの実装テクニック
 
@@ -476,6 +485,66 @@ Javaの標準的な命名規則を守ります。
 クラス名は`UpperCamelCase`、メソッド名と変数名は`lowerCamelCase`、定数とenum定数は`UPPER_SNAKE_CASE`にします。
 
 また、`Util`や`Manager`のような曖昧な名前を避け、`TransactionCsvReader`、`ImportReport`、`TransactionCsvLine`のように役割が分かる名前を付けます。
+
+### Exception only for Exceptional Cases
+
+例外は通常の制御フローには使いません。
+
+CSVの1行が不正であることは、バッチ処理では起こり得る通常の失敗です。そのため、行単位の失敗は例外でバッチ全体を止めるのではなく、`ImportResult`として表現します。
+
+一方で、CSVファイル自体を読み込めない、リソースが存在しない、I/Oで失敗した、という状態はバッチを継続できないため例外として扱います。
+
+### Result Type for Row-level Failure
+
+CSVインポートでは、一部の行が失敗しても他の行は処理したい場合があります。
+
+このプロジェクトでは、CSV 1行ごとの成功/失敗を`ImportResult`で表現し、最後に`ImportReport`へ集計します。`parseFailure`は行番号、元行、失敗メッセージを持てるため、`Optional.empty()`より障害調査に向いています。
+
+### Avoid Excessive Checked Exceptions
+
+checked exceptionを増やしすぎると、呼び出し側がtry-catchだらけになります。
+
+このプロジェクトでは、行単位の失敗はResult型、バッチ継続不能な異常はRuntimeExceptionとして整理します。内部で発生した例外も、application層の境界では`ImportResult`や文脈あるRuntimeExceptionに変換します。
+
+### Standard Exceptions
+
+意味が合う場合は、独自例外ではなく標準例外を使います。
+
+null不可引数には`Objects.requireNonNull`、不正な引数には`IllegalArgumentException`を使います。独自例外は、`CsvReadException`のようにアプリケーション文脈を表す意味がある場合だけ作ります。
+
+### Exception Translation
+
+低レベルの例外をそのまま上位へ漏らさず、アプリケーション文脈に合った例外へ変換します。
+
+`ClasspathTransactionCsvReader`では、`IOException`を`CsvReadException`に変換します。呼び出し側は「I/Oの詳細」ではなく「CSV読込に失敗した」という意味で扱えます。
+
+### Document Thrown Exceptions
+
+public APIが投げる例外はJavadocに書きます。
+
+呼び出し側が、どの異常を想定すべきか分かるようにするためです。`TransactionCsvReader.readRows`では、CSVリソースが存在しない、または読み込めない場合に`CsvReadException`を投げることを明示します。
+
+### Failure-capture Message
+
+例外メッセージには、調査に必要な情報を含めます。
+
+CSV処理では、ファイル名、行番号、列名、期待する形式、エラーコードなどが有効です。ただし、rawLine全体や機微情報を不用意に出しません。
+
+このプロジェクトでは、ファイル読込失敗には`fileName`を含め、`ImportResult.toString`では`rawLine`を出力しないようにしています。
+
+### Failure Atomicity
+
+失敗したときに中途半端な状態が残らないようにします。
+
+このプロジェクトでは、行単位の処理結果を`List<ImportResult>`に集め、最後に不変に近い`ImportReport`を作ります。1行の失敗で集計オブジェクトが中途半端に壊れる形にはしません。
+
+DB書き込みを追加する場合は、正常行だけを書き込むのか、全件rollbackするのか、partial updateを許すのかを明示します。
+
+### Do not Ignore Exceptions
+
+例外をcatchして何もしないコードを書きません。
+
+バッチ継続不能な例外は文脈ある例外へ変換して再スローします。行単位の不正は握りつぶさず、`ImportResult.parseFailure`として記録します。
 
 ### Persistence方式の選択：JPAを使わない判断
 

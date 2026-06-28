@@ -54,6 +54,7 @@ public record TransactionRecord(
 	 *
 	 * @param columns ヘッダーを除いた1行分のCSV列。null不可、8列必須。
 	 * @return 生成された取引明細。
+	 * @throws IllegalArgumentException CSV列数、必須項目、金額、通貨、日付、ステータスが不正な場合。
 	 */
 	public static TransactionRecord fromCsvColumns(List<String> columns) {
 		columns = List.copyOf(Objects.requireNonNull(columns, "columns"));

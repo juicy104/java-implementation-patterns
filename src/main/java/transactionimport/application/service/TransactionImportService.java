@@ -62,6 +62,7 @@ public final class TransactionImportService {
 			TransactionRecord record = TransactionRecord.fromCsvColumns(CsvUtils.splitLine(line.line()));
 			return ImportResult.success(line.lineNumber(), record);
 		} catch (IllegalArgumentException e) {
+			// 行単位の不正は例外でバッチ全体を止めず、ImportResultとして記録する
 			return ImportResult.parseFailure(line.lineNumber(), line.line(), e.getMessage());
 		}
 	}

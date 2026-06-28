@@ -16,6 +16,7 @@ public interface TransactionCsvReader {
 	 *
 	 * @param fileName 読み込むCSVファイル名。null不可。
 	 * @return データ行の一覧。0件の場合もnullではなく空Listを返す。
+	 * @throws CsvReadException CSVリソースが存在しない、または読み込めない場合。
 	 */
 	List<TransactionCsvLine> readRows(String fileName);
 }
